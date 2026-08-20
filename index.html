@@ -1,0 +1,325 @@
+<!--
+  index.html — 전체 구조
+  부서 공용 할일 관리 앱. 헤더(검색·필터 포함), 지연 배너, 칸반/리스트 보드,
+  이름 선택·할일·휴지통 모달을 담는다. 대시보드·캘린더 뷰는 2차 범위.
+-->
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>부서 할일</title>
+
+    <link rel="stylesheet" href="css/variables.css" />
+    <link rel="stylesheet" href="css/style.css" />
+    <link rel="stylesheet" href="css/responsive.css" />
+  </head>
+  <body>
+    <header class="app-header">
+      <div class="app-header__top">
+        <div class="app-header__logo">
+          <img src="assets/kepco-logo.svg" alt="한국전력공사" class="app-header__logo-mark" />
+          <div class="app-header__org">
+            <span class="app-header__org-dept">고양지사 요금관리부</span>
+            <span class="app-header__logo-text">부서 할일</span>
+          </div>
+        </div>
+
+        <div class="app-header__actions">
+          <button type="button" id="new-task-button" class="btn btn--primary">+ 새 할일</button>
+          <button type="button" class="btn btn--ghost" data-placeholder-action>새로고침</button>
+          <button type="button" id="trash-button" class="btn btn--ghost">휴지통</button>
+          <button type="button" id="header-user-button" class="app-header__user">
+            <span id="header-user-avatar" class="avatar avatar--sm" hidden></span>
+            <span id="header-user-label">이름 선택</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="app-header__toolbar">
+        <div class="view-tabs" role="tablist">
+          <button type="button" id="view-tab-kanban" class="view-tab" data-view="kanban">칸반</button>
+          <button type="button" id="view-tab-list" class="view-tab" data-view="list">리스트</button>
+        </div>
+
+        <div class="toolbar-search">
+          <label for="search-input" class="visually-hidden">할일 검색</label>
+          <input type="search" id="search-input" placeholder="제목·담당자 검색" autocomplete="off" />
+        </div>
+
+        <div class="toolbar-filters">
+          <label for="filter-status" class="visually-hidden">상태 필터</label>
+          <select id="filter-status">
+            <option value="">상태 전체</option>
+            <option value="todo">할일</option>
+            <option value="in-progress">진행중</option>
+            <option value="done">완료</option>
+          </select>
+
+          <label for="filter-priority" class="visually-hidden">우선순위 필터</label>
+          <select id="filter-priority">
+            <option value="">우선순위 전체</option>
+            <option value="high">높음</option>
+            <option value="medium">보통</option>
+            <option value="low">낮음</option>
+          </select>
+
+          <label for="filter-assignee" class="visually-hidden">담당자 필터</label>
+          <select id="filter-assignee">
+            <option value="">담당자 전체</option>
+          </select>
+
+          <label for="filter-category" class="visually-hidden">카테고리 필터</label>
+          <select id="filter-category">
+            <option value="">카테고리 전체</option>
+          </select>
+
+          <button type="button" id="filter-reset-button" class="btn btn--ghost">필터 초기화</button>
+        </div>
+      </div>
+    </header>
+
+    <div id="delay-banner" class="delay-banner" hidden>
+      <button type="button" id="delay-banner-button" class="delay-banner__button">
+        <span id="delay-banner-text"></span>
+      </button>
+    </div>
+
+    <main class="app-main">
+      <!-- 로딩/에러/빈 상태: board.js가 상황에 맞게 하나만 보여준다 -->
+      <div id="board-loading" class="board-state" hidden>
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+      </div>
+
+      <div id="board-error" class="board-state" hidden>
+        <p class="board-state__message">연결에 문제가 있습니다</p>
+        <button type="button" id="board-retry-button" class="btn btn--primary">다시 시도</button>
+      </div>
+
+      <div id="board-empty" class="board-state" hidden>
+        <p class="board-state__message">첫 할일을 등록해보세요</p>
+        <button type="button" id="board-empty-create-button" class="btn btn--primary">+ 새 할일</button>
+      </div>
+
+      <div id="board-filtered-empty" class="board-state" hidden>
+        <p class="board-state__message">조건에 맞는 할일이 없습니다</p>
+        <button type="button" id="board-filtered-reset-button" class="btn btn--ghost">필터 초기화</button>
+      </div>
+
+      <div class="kanban" id="kanban-board" hidden>
+        <section class="kanban-column">
+          <header class="kanban-column__header">
+            할일 <span class="kanban-column__count" id="count-todo">0</span>
+          </header>
+          <div class="kanban-column__body" id="column-todo" data-status="todo"></div>
+        </section>
+
+        <section class="kanban-column">
+          <header class="kanban-column__header">
+            진행중 <span class="kanban-column__count" id="count-in-progress">0</span>
+          </header>
+          <div class="kanban-column__body" id="column-in-progress" data-status="in-progress"></div>
+        </section>
+
+        <section class="kanban-column">
+          <header class="kanban-column__header">
+            완료 <span class="kanban-column__count" id="count-done">0</span>
+          </header>
+          <div class="kanban-column__body" id="column-done" data-status="done"></div>
+        </section>
+      </div>
+
+      <div class="list-view" id="list-view" hidden>
+        <table class="task-table">
+          <thead>
+            <tr>
+              <th>제목</th>
+              <th class="sortable" data-sort="assignee">담당자</th>
+              <th class="sortable" data-sort="priority">우선순위</th>
+              <th class="sortable" data-sort="due_date">마감일</th>
+              <th>상태</th>
+              <th>댓글</th>
+            </tr>
+          </thead>
+          <tbody id="list-view-body"></tbody>
+        </table>
+      </div>
+    </main>
+
+    <footer class="app-footer">🔒 부서 내부 업무용입니다. 링크를 외부에 공유하지 마세요.</footer>
+
+    <div id="app-toast" class="app-toast" role="status" aria-live="polite" hidden></div>
+
+    <!-- 이름 선택 모달: 첫 접속 시 자동으로 열리고(닫기 불가), 헤더의 내 이름을 누르면 다시 열린다(닫기 가능) -->
+    <div id="identity-modal-backdrop" class="modal-backdrop" hidden>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="identity-modal-title">
+        <button type="button" id="identity-modal-close" class="modal__close" hidden aria-label="닫기">×</button>
+        <h2 id="identity-modal-title" class="modal__title">이름을 선택해주세요</h2>
+
+        <div id="identity-member-list" class="member-list">
+          <!-- 등록된 명단 버튼 목록: app.js가 채운다 -->
+        </div>
+
+        <button type="button" id="identity-add-toggle" class="link-btn">명단에 내 이름이 없어요</button>
+
+        <form id="identity-add-form" class="identity-form" hidden novalidate>
+          <div class="form-field">
+            <label for="identity-name-input">이름</label>
+            <input type="text" id="identity-name-input" maxlength="10" autocomplete="off" />
+            <p class="field-error" id="identity-name-error"></p>
+          </div>
+          <div class="form-field">
+            <label for="identity-position-select">직급</label>
+            <select id="identity-position-select">
+              <option value="">직급 선택</option>
+              <!-- 직급 옵션: app.js가 채운다 -->
+            </select>
+            <p class="field-error" id="identity-position-error"></p>
+          </div>
+          <p class="field-error" id="identity-duplicate-error"></p>
+          <button type="submit" class="btn btn--primary">등록</button>
+        </form>
+
+        <p class="modal__notice">🔒 부서 내부 업무용입니다. 링크를 외부에 공유하지 마세요.</p>
+      </div>
+    </div>
+
+    <!-- 할일 등록/상세/수정 모달: "+ 새 할일" 또는 카드 클릭으로 열린다 -->
+    <div id="task-modal-backdrop" class="modal-backdrop" hidden>
+      <div class="modal modal--wide" role="dialog" aria-modal="true" aria-labelledby="task-modal-title">
+        <button type="button" id="task-modal-close" class="modal__close" aria-label="닫기">×</button>
+        <h2 id="task-modal-title" class="modal__title">새 할일</h2>
+
+        <!-- 상세 보기(읽기 전용) -->
+        <div id="task-view" hidden>
+          <div class="task-view__meta">
+            <span id="task-view-status-badge" class="badge"></span>
+            <span id="task-view-priority-badge" class="badge"></span>
+          </div>
+          <p id="task-view-description" class="task-view__description"></p>
+          <dl class="task-view__fields">
+            <div>
+              <dt>담당자</dt>
+              <dd id="task-view-assignee"></dd>
+            </div>
+            <div>
+              <dt>카테고리</dt>
+              <dd id="task-view-category"></dd>
+            </div>
+            <div>
+              <dt>마감일</dt>
+              <dd id="task-view-due"></dd>
+            </div>
+            <div>
+              <dt>작성자</dt>
+              <dd id="task-view-created-by"></dd>
+            </div>
+          </dl>
+          <p class="task-view__updated" id="task-view-updated"></p>
+          <div class="modal__actions">
+            <button type="button" id="task-delete-btn" class="btn btn--ghost btn--danger">삭제</button>
+            <button type="button" id="task-edit-btn" class="btn btn--primary">수정</button>
+          </div>
+
+          <div class="task-comments">
+            <h3 class="task-comments__title">댓글</h3>
+            <div id="task-comment-list" class="comment-list">
+              <!-- 댓글 목록: app.js가 채운다 -->
+            </div>
+            <form id="task-comment-form" class="comment-form" novalidate>
+              <label for="task-comment-input" class="visually-hidden">댓글 내용</label>
+              <textarea
+                id="task-comment-input"
+                maxlength="500"
+                rows="2"
+                placeholder="댓글을 입력하세요"
+              ></textarea>
+              <p class="field-error" id="task-comment-error"></p>
+              <button type="submit" class="btn btn--primary">등록</button>
+            </form>
+          </div>
+        </div>
+
+        <!-- 등록/수정 폼 -->
+        <form id="task-form" class="task-form" hidden novalidate>
+          <div class="form-field">
+            <label for="task-title-input">제목</label>
+            <input type="text" id="task-title-input" maxlength="100" />
+            <p class="field-error" id="task-title-error"></p>
+          </div>
+
+          <div class="form-field">
+            <label for="task-description-input">설명</label>
+            <textarea id="task-description-input" maxlength="500" rows="3"></textarea>
+          </div>
+
+          <div class="form-row">
+            <div class="form-field">
+              <label for="task-assignee-select">담당자</label>
+              <select id="task-assignee-select">
+                <option value="">담당자 선택</option>
+              </select>
+              <p class="field-error" id="task-assignee-error"></p>
+            </div>
+            <div class="form-field">
+              <label for="task-priority-select">우선순위</label>
+              <select id="task-priority-select">
+                <option value="high">높음</option>
+                <option value="medium" selected>보통</option>
+                <option value="low">낮음</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-field">
+              <label for="task-category-input">카테고리</label>
+              <input type="text" id="task-category-input" autocomplete="off" />
+              <div id="task-category-chips" class="chip-list"></div>
+            </div>
+            <div class="form-field">
+              <label for="task-due-input">마감일</label>
+              <input type="date" id="task-due-input" />
+            </div>
+          </div>
+
+          <div class="form-field" id="task-status-field" hidden>
+            <label for="task-status-select">상태</label>
+            <select id="task-status-select">
+              <option value="todo">할일</option>
+              <option value="in-progress">진행중</option>
+              <option value="done">완료</option>
+            </select>
+          </div>
+
+          <div class="modal__actions">
+            <button type="button" id="task-cancel-btn" class="btn btn--ghost">취소</button>
+            <button type="submit" id="task-submit-btn" class="btn btn--primary">등록</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- 휴지통 모달: 헤더의 "휴지통" 버튼으로 열린다 -->
+    <div id="trash-modal-backdrop" class="modal-backdrop" hidden>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="trash-modal-title">
+        <button type="button" id="trash-modal-close" class="modal__close" aria-label="닫기">×</button>
+        <h2 id="trash-modal-title" class="modal__title">휴지통</h2>
+
+        <div id="trash-list" class="trash-list">
+          <!-- 삭제된 할일 목록: app.js가 채운다 -->
+        </div>
+      </div>
+    </div>
+
+    <script src="js/data.js"></script>
+    <script src="js/utils.js"></script>
+    <script src="js/identity.js"></script>
+    <script src="js/task-modal.js"></script>
+    <script src="js/board.js"></script>
+    <script src="js/trash.js"></script>
+    <script src="js/app.js"></script>
+  </body>
+</html>

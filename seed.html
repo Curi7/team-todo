@@ -1,0 +1,186 @@
+<!--
+  seed.html — 샘플 데이터 주입용 임시 도구
+  버튼을 누르면 Members.create / Tasks.create / Comments.create로 샘플 회원·할일·댓글을 채운다.
+  index.html과 같은 브라우저 프로필의 localStorage에 저장되므로, 이 파일과 index.html을
+  같은 브라우저에서 열어야 한다. 다 쓰면 지워도 되는 파일이다.
+-->
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>샘플 데이터 넣기</title>
+    <link rel="stylesheet" href="css/variables.css" />
+    <link rel="stylesheet" href="css/style.css" />
+    <style>
+      body {
+        max-width: 480px;
+        margin: var(--space-8) auto;
+        padding: var(--space-6);
+        text-align: center;
+      }
+      .seed-title {
+        font-size: var(--font-xl);
+        font-weight: 700;
+        margin-bottom: var(--space-2);
+      }
+      .seed-desc {
+        color: var(--color-text-muted);
+        margin-bottom: var(--space-5);
+      }
+      .seed-status {
+        margin-top: var(--space-4);
+        font-size: var(--font-sm);
+        min-height: 1.2em;
+      }
+      .seed-status--error {
+        color: var(--color-danger);
+      }
+      .seed-status--done {
+        color: var(--color-success);
+      }
+      .seed-go {
+        display: none;
+        margin-top: var(--space-5);
+        text-decoration: none;
+      }
+    </style>
+  </head>
+  <body>
+    <p class="seed-title">샘플 데이터 넣기</p>
+    <p class="seed-desc">회원 4명 · 할일 7건 · 댓글 2개를 이 브라우저의 저장소에 채워 넣습니다.</p>
+
+    <button type="button" id="seed-btn" class="btn btn--primary">샘플 데이터 넣기</button>
+    <p id="seed-status" class="seed-status"></p>
+    <a id="seed-go" class="btn btn--ghost seed-go" href="index.html">부서 할일 앱 열기 →</a>
+
+    <script src="js/data.js"></script>
+    <script>
+      async function runSeed() {
+        const memberDefs = [
+          { name: "홍길동", position: "부장" },
+          { name: "김영희", position: "과장" },
+          { name: "박민수", position: "대리" },
+          { name: "이수진", position: "사원" },
+        ];
+
+        const nameOf = {};
+        for (const m of memberDefs) {
+          try {
+            const created = await Members.create(m);
+            nameOf[m.name] = `${created.name} ${created.position}`;
+          } catch (e) {
+            const list = await Members.list();
+            const existing = list.find((x) => x.name === m.name && x.position === m.position);
+            if (existing) nameOf[m.name] = `${existing.name} ${existing.position}`;
+          }
+        }
+
+        const me = nameOf["홍길동"];
+        const offsetDate = (days) => {
+          const d = new Date();
+          d.setDate(d.getDate() + days);
+          return d.toISOString().slice(0, 10);
+        };
+
+        const taskDefs = [
+          {
+            title: "1분기 실적 보고서 작성",
+            description: "부서 1분기 실적을 정리해 임원 보고",
+            assignee: nameOf["홍길동"],
+            priority: "high",
+            category: "보고",
+            due_date: offsetDate(-1),
+            status: "todo",
+          },
+          {
+            title: "신입사원 온보딩 자료 준비",
+            assignee: nameOf["이수진"],
+            priority: "medium",
+            category: "인사",
+            due_date: offsetDate(2),
+            status: "todo",
+          },
+          {
+            title: "회의실 예약 시스템 점검",
+            assignee: nameOf["박민수"],
+            priority: "low",
+            category: "총무",
+            due_date: offsetDate(7),
+            status: "todo",
+          },
+          {
+            title: "비품 재고 확인",
+            assignee: nameOf["이수진"],
+            priority: "low",
+            category: "총무",
+            due_date: offsetDate(10),
+            status: "todo",
+          },
+          {
+            title: "거래처 미팅 자료 검토",
+            assignee: nameOf["김영희"],
+            priority: "high",
+            category: "영업",
+            due_date: offsetDate(0),
+            status: "in-progress",
+          },
+          {
+            title: "사내 게시판 공지 업데이트",
+            assignee: nameOf["홍길동"],
+            priority: "medium",
+            category: "총무",
+            due_date: null,
+            status: "in-progress",
+          },
+          {
+            title: "지난달 지출 결의서 정리",
+            assignee: nameOf["박민수"],
+            priority: "medium",
+            category: "총무",
+            due_date: null,
+            status: "done",
+          },
+        ];
+
+        const createdTasks = [];
+        for (const t of taskDefs) {
+          const initialStatus = t.status === "done" ? "todo" : t.status;
+          const task = await Tasks.create({ ...t, status: initialStatus, created_by: me });
+          if (t.status === "done") {
+            await Tasks.update(task.id, { status: "done", updated_by: me });
+          }
+          createdTasks.push(task);
+        }
+
+        const firstTask = createdTasks[0];
+        await Comments.create({ taskId: firstTask.id, author: nameOf["김영희"], content: "진행 상황 공유 부탁드립니다." });
+        await Comments.create({ taskId: firstTask.id, author: me, content: "오늘 중으로 초안 올리겠습니다." });
+
+        return { members: memberDefs.length, tasks: taskDefs.length };
+      }
+
+      document.getElementById("seed-btn").addEventListener("click", async () => {
+        const btn = document.getElementById("seed-btn");
+        const status = document.getElementById("seed-status");
+        const goLink = document.getElementById("seed-go");
+
+        btn.disabled = true;
+        status.className = "seed-status";
+        status.textContent = "등록 중...";
+
+        try {
+          const result = await runSeed();
+          status.className = "seed-status seed-status--done";
+          status.textContent = `완료! 회원 ${result.members}명, 할일 ${result.tasks}건을 등록했습니다.`;
+          goLink.style.display = "inline-flex";
+        } catch (err) {
+          status.className = "seed-status seed-status--error";
+          status.textContent = "오류: " + err.message;
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    </script>
+  </body>
+</html>

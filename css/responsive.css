@@ -1,0 +1,115 @@
+/*
+  responsive.css — 반응형 전용 파일
+  브레이크포인트 정의는 이 파일에만 둔다. (모바일 ≤640px 기준)
+*/
+
+@media (max-width: 640px) {
+  .app-header {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .app-header__top {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .app-header__logo-mark {
+    height: 22px;
+  }
+
+  .app-header__logo-text {
+    font-size: var(--font-sm);
+  }
+
+  .app-header__actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .app-header__toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .toolbar-search input {
+    width: 100%;
+  }
+
+  .toolbar-filters {
+    width: 100%;
+  }
+
+  .toolbar-filters select {
+    flex: 1 1 45%;
+  }
+
+  .app-main {
+    padding: var(--space-4);
+  }
+
+  .modal {
+    padding: var(--space-5);
+  }
+
+  .kanban {
+    grid-template-columns: 1fr;
+  }
+
+  .form-row,
+  .task-view__fields {
+    grid-template-columns: 1fr;
+  }
+
+  /* 리스트 뷰: 표 → 카드형으로 (가로 스크롤 회피) */
+  .task-table,
+  .task-table thead,
+  .task-table tbody,
+  .task-table th,
+  .task-table td,
+  .task-table tr {
+    display: block;
+  }
+
+  .task-table thead {
+    display: none;
+  }
+
+  .task-table tbody tr {
+    padding: var(--space-3) var(--space-4);
+    margin-bottom: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .task-table tbody tr:last-child {
+    margin-bottom: 0;
+  }
+
+  .task-table td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-1) 0;
+    border-bottom: none;
+    white-space: normal;
+  }
+
+  .task-table td[data-label]::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    color: var(--color-text-muted);
+    font-size: var(--font-xs);
+  }
+
+  .task-table td[data-label="제목"]::before {
+    display: none;
+  }
+
+  .task-table td[data-label="제목"] {
+    justify-content: flex-start;
+    padding-bottom: var(--space-2);
+    font-size: var(--font-base);
+  }
+}

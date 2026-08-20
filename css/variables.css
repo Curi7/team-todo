@@ -1,0 +1,80 @@
+/*
+  variables.css — 디자인 토큰 정의 파일
+  색상 · 간격 · 둥근모서리 · 그림자 · 폰트크기 · 모션 값을 CSS 변수로 모아둔다.
+  다른 CSS 파일과 JS는 이 파일에 정의된 변수만 참조하고, 값(hex, px 등)을 직접 쓰지 않는다.
+  브레이크포인트는 여기 두지 않는다 → responsive.css 전용.
+*/
+
+:root {
+  /* ── 색상: 브랜드(KEPCO 레드 · 단일색, 그라디언트 사용 안 함) ── */
+  /* 원색 KEPCO RED(C0 M100 Y100 K0) 대신 화면에서 쓰기 좋게 채도·명도를 살짝 낮춘 톤 */
+  --color-primary: #e2001a;
+  --color-primary-dark: #a80014;
+  --color-primary-light: #fde7e9;
+  /* Sub 컬러(KEPCO ROYAL BLUE, C100 M80 Y0 K0) — 지금은 어디에도 섞어 쓰지 않고 토큰만 보관 */
+  --color-royal-blue: #0044cc;
+
+  /* ── 색상: 배경 / 표면 ───────────────────────────────────── */
+  --color-bg: #f7f7f8;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f2f2f4;
+  --color-border: #e2e2e6;
+
+  /* ── 색상: 텍스트 ────────────────────────────────────────── */
+  --color-text: #1a1a1a;
+  --color-text-muted: #6b7280;
+  --color-text-inverse: #ffffff;
+
+  /* ── 색상: 상태 배지 ─────────────────────────────────────── */
+  --color-priority-high: #dc2626;
+  --color-priority-medium: #2563eb;
+  --color-priority-low: #6b7280;
+
+  --color-status-todo: #6b7280;
+  --color-status-progress: #2563eb;
+  --color-status-done: #059669;
+
+  --color-due-warning: #d97706;
+  --color-due-danger: #dc2626;
+
+  --color-danger: #dc2626;
+  --color-success: #059669;
+
+  --color-overlay: rgba(17, 17, 17, 0.5);
+
+  /* ── 간격 ────────────────────────────────────────────────── */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+
+  /* ── 둥근 모서리 ─────────────────────────────────────────── */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-full: 999px;
+
+  /* ── 그림자 ──────────────────────────────────────────────── */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.12);
+
+  /* ── 폰트 ────────────────────────────────────────────────── */
+  --font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", -apple-system,
+    BlinkMacSystemFont, sans-serif;
+
+  --font-2xs: 10px;
+  --font-xs: 12px;
+  --font-sm: 13px;
+  --font-base: 15px;
+  --font-lg: 18px;
+  --font-xl: 22px;
+  --font-2xl: 28px;
+
+  /* ── 모션 ────────────────────────────────────────────────── */
+  --transition-fast: 0.2s ease;
+}
