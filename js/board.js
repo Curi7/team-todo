@@ -86,7 +86,7 @@
     if (listSortKey === "due_date") {
       const aDue = a.due_date ? new Date(a.due_date).getTime() : Infinity;
       const bDue = b.due_date ? new Date(b.due_date).getTime() : Infinity;
-      result = aDue - bDue;
+      result = aDue === bDue ? 0 : aDue - bDue;
     } else if (listSortKey === "priority") {
       result = PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority];
     } else if (listSortKey === "assignee") {
@@ -486,22 +486,27 @@
 
     els.searchInput.addEventListener("input", (e) => {
       filters.search = e.target.value;
+      filters.dueUrgency = null; // 지연 배너로 걸린 숨은 필터는 사용자가 다른 필터를 직접 바꾸면 해제
       render();
     });
     els.filterStatus.addEventListener("change", (e) => {
       filters.status = e.target.value;
+      filters.dueUrgency = null;
       render();
     });
     els.filterPriority.addEventListener("change", (e) => {
       filters.priority = e.target.value;
+      filters.dueUrgency = null;
       render();
     });
     els.filterAssignee.addEventListener("change", (e) => {
       filters.assignee = e.target.value;
+      filters.dueUrgency = null;
       render();
     });
     els.filterCategory.addEventListener("change", (e) => {
       filters.category = e.target.value;
+      filters.dueUrgency = null;
       render();
     });
     els.filterResetButton.addEventListener("click", resetFilters);

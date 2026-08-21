@@ -1,26 +1,20 @@
 /*
-  data.js — 데이터 계층 (지금은 localStorage 버전)
-  화면 코드(app.js)는 이 파일이 내보내는 Members / Tasks / Comments 함수만 통해
-  데이터를 읽고 쓴다. localStorage를 직접 건드리지 않는다.
+  data.js — 데이터 계층 (Supabase 버전, 2부)
+  화면 코드(app.js 등)는 이 파일이 내보내는 Members / Tasks / Comments 함수만 통해
+  데이터를 읽고 쓴다. supabaseClient(js/supabase-client.js)를 직접 건드리지 않는다.
 
-  나중에 Supabase로 교체할 때는 이 파일 하나만 같은 이름·같은 반환 형태로
-  다시 짜면 된다 (prd.md 5.3 데이터 계층 인터페이스 참조).
+  1부 localStorage 버전은 js/data.local.js에 그대로 남아있다(롤백용).
+  함수 이름·인자·반환 형태는 그 버전과 완전히 동일하다 (prd.md 5.3 참조).
 
   불변 규칙:
     1. 모든 함수는 async로 선언하고 Promise를 반환한다.
     2. 입력값 검증(필수값, 글자 수, 중복)은 create/update 안에서만 수행한다.
-    3. id는 UUID 형식을 사용한다.
+    3. id는 DB가 생성하는 UUID를 그대로 쓴다(클라이언트에서 만들지 않는다).
     4. 검증 실패 시 Error를 throw한다 (호출부에서 try/catch로 받는다).
 */
 
 (function () {
   "use strict";
-
-  const STORAGE_KEYS = {
-    members: "deptTodo.members",
-    tasks: "deptTodo.tasks",
-    comments: "deptTodo.comments",
-  };
 
   const POSITIONS = ["부장", "차장", "과장", "대리", "주임", "사원"];
 
@@ -29,49 +23,12 @@
     "#65A30D", "#D97706", "#DC2626", "#DB2777", "#9333EA",
   ];
 
-  // ── 공용 유틸 ────────────────────────────────────────────
-
-  function uuid() {
-    if (typeof crypto !== "undefined" && crypto.randomUUID) {
-      return crypto.randomUUID();
-    }
-    // crypto.randomUUID를 못 쓰는 구형 환경을 위한 대체 구현
-    return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
-      const r = (Math.random() * 16) | 0;
-      const v = c === "x" ? r : (r & 0x3) | 0x8;
-      return v.toString(16);
-    });
+  function db() {
+    return window.supabaseClient;
   }
 
   function now() {
     return new Date().toISOString();
-  }
-
-  // 콘솔에서 DataDebug.forceReadError / forceWriteError 를 true로 바꾸면
-  // 실패 상황(예외 화면 · 저장 실패 토스트)을 일부러 재현해볼 수 있다.
-  // 예: DataDebug.forceWriteError = true 후 할일을 저장해보면 토스트 + 롤백을 확인할 수 있다.
-  const DataDebug = {
-    forceReadError: false,
-    forceWriteError: false,
-  };
-
-  function readAll(key) {
-    if (DataDebug.forceReadError) {
-      throw new Error("연결에 문제가 있습니다.");
-    }
-    try {
-      const raw = localStorage.getItem(key);
-      return raw ? JSON.parse(raw) : [];
-    } catch (e) {
-      return [];
-    }
-  }
-
-  function writeAll(key, list) {
-    if (DataDebug.forceWriteError) {
-      throw new Error("저장하지 못했습니다. 다시 시도해주세요.");
-    }
-    localStorage.setItem(key, JSON.stringify(list));
   }
 
   function normalizeSpace(text) {
@@ -94,13 +51,25 @@
     return err;
   }
 
+  // Supabase 호출 결과의 error를 일반 Error로 변환해 던진다.
+  // Postgres unique violation(23505)은 명단 중복 등록의 마지막 방어선이므로 안내문으로 매핑한다.
+  function throwIfError(error, fallback) {
+    if (!error) return;
+    if (error.code === "23505") {
+      throw fieldError("이미 등록되어 있습니다. 목록에서 선택해주세요.", "duplicate");
+    }
+    throw new Error(fallback || error.message || "연결에 문제가 있습니다.");
+  }
+
   // ── Members ──────────────────────────────────────────────
 
   const Members = {
     POSITIONS: POSITIONS.slice(),
 
     async list() {
-      return readAll(STORAGE_KEYS.members);
+      const { data, error } = await db().from("members").select("*");
+      throwIfError(error, "명단을 불러오지 못했습니다.");
+      return data || [];
     },
 
     async create({ name, position } = {}) {
@@ -119,7 +88,7 @@
         throw fieldError("직급을 선택해주세요.", "position");
       }
 
-      const members = readAll(STORAGE_KEYS.members);
+      const members = await Members.list();
 
       const isDuplicate = members.some(
         (m) => dedupeKey(m.name) === dedupeKey(cleanName) && m.position === position
@@ -128,22 +97,24 @@
         throw fieldError("이미 등록되어 있습니다. 목록에서 선택해주세요.", "duplicate");
       }
 
-      const member = {
-        id: uuid(),
-        name: cleanName,
-        position,
-        color: AVATAR_COLORS[members.length % AVATAR_COLORS.length],
-        created_at: now(),
-      };
+      const color = AVATAR_COLORS[members.length % AVATAR_COLORS.length];
 
-      members.push(member);
-      writeAll(STORAGE_KEYS.members, members);
-      return member;
+      const { data, error } = await db()
+        .from("members")
+        .insert({ name: cleanName, position, color })
+        .select()
+        .single();
+      throwIfError(error, "등록하지 못했습니다. 다시 시도해주세요.");
+      return data;
     },
 
     async remove(id) {
-      const members = readAll(STORAGE_KEYS.members);
-      const target = members.find((m) => m.id === id);
+      const { data: target, error: findError } = await db()
+        .from("members")
+        .select("*")
+        .eq("id", id)
+        .maybeSingle();
+      throwIfError(findError, "명단에서 대상을 찾을 수 없습니다.");
       if (!target) {
         throw new Error("명단에서 대상을 찾을 수 없습니다.");
       }
@@ -153,20 +124,28 @@
         throw new Error("사용 이력이 있어 삭제할 수 없습니다.");
       }
 
-      writeAll(STORAGE_KEYS.members, members.filter((m) => m.id !== id));
+      const { data, error } = await db().from("members").delete().eq("id", id).select();
+      throwIfError(error, "삭제하지 못했습니다. 다시 시도해주세요.");
+      if (!data || data.length === 0) {
+        // RLS(m_delete)가 막은 경우(예: 삭제 확인 이후 방금 사용 이력이 생긴 경우)
+        throw new Error("사용 이력이 있어 삭제할 수 없습니다.");
+      }
       return true;
     },
 
     async isInUse(displayName) {
-      const tasks = readAll(STORAGE_KEYS.tasks); // 휴지통(is_deleted=true)에 있는 항목도 포함해서 검사
-      const comments = readAll(STORAGE_KEYS.comments);
+      // 휴지통(is_deleted=true)에 있는 할일·댓글도 포함해서 검사 — tasks/comments 테이블은
+      // 소프트 삭제만 하므로 필터 없이 조회하는 것 자체가 이미 휴지통 항목을 포함한다.
+      const [assigneeHit, createdByHit, commentHit] = await Promise.all([
+        db().from("tasks").select("id", { head: true, count: "exact" }).eq("assignee", displayName),
+        db().from("tasks").select("id", { head: true, count: "exact" }).eq("created_by", displayName),
+        db().from("comments").select("id", { head: true, count: "exact" }).eq("author", displayName),
+      ]);
+      throwIfError(assigneeHit.error, "사용 이력을 확인하지 못했습니다.");
+      throwIfError(createdByHit.error, "사용 이력을 확인하지 못했습니다.");
+      throwIfError(commentHit.error, "사용 이력을 확인하지 못했습니다.");
 
-      const usedInTasks = tasks.some(
-        (t) => t.assignee === displayName || t.created_by === displayName
-      );
-      const usedInComments = comments.some((c) => c.author === displayName);
-
-      return usedInTasks || usedInComments;
+      return (assigneeHit.count || 0) > 0 || (createdByHit.count || 0) > 0 || (commentHit.count || 0) > 0;
     },
   };
 
@@ -205,11 +184,15 @@
 
   const Tasks = {
     async list() {
-      return readAll(STORAGE_KEYS.tasks).filter((t) => !t.is_deleted);
+      const { data, error } = await db().from("tasks").select("*").eq("is_deleted", false);
+      throwIfError(error, "할일을 불러오지 못했습니다.");
+      return data || [];
     },
 
     async listDeleted() {
-      return readAll(STORAGE_KEYS.tasks).filter((t) => t.is_deleted);
+      const { data, error } = await db().from("tasks").select("*").eq("is_deleted", true);
+      throwIfError(error, "휴지통을 불러오지 못했습니다.");
+      return data || [];
     },
 
     async create(data = {}) {
@@ -218,9 +201,7 @@
         throw new Error("작성자 정보가 없습니다.");
       }
 
-      const timestamp = now();
-      const task = {
-        id: uuid(),
+      const payload = {
         title: normalizeSpace(data.title),
         description: data.description ? String(data.description) : "",
         assignee: normalizeSpace(data.assignee),
@@ -229,32 +210,30 @@
         priority: data.priority || "medium",
         due_date: data.due_date || null,
         status: data.status || "todo",
-        completed_at: null,
-        is_deleted: false,
-        created_at: timestamp,
-        updated_at: timestamp,
         updated_by: normalizeSpace(data.created_by),
       };
 
-      const tasks = readAll(STORAGE_KEYS.tasks);
-      tasks.push(task);
-      writeAll(STORAGE_KEYS.tasks, tasks);
+      const { data: task, error } = await db().from("tasks").insert(payload).select().single();
+      throwIfError(error, "저장하지 못했습니다. 다시 시도해주세요.");
       return task;
     },
 
     async update(id, data = {}) {
       assertTaskFields(data, { partial: true });
 
-      const tasks = readAll(STORAGE_KEYS.tasks);
-      const index = tasks.findIndex((t) => t.id === id);
-      if (index === -1) {
+      const { data: before, error: findError } = await db()
+        .from("tasks")
+        .select("*")
+        .eq("id", id)
+        .maybeSingle();
+      throwIfError(findError, "할일을 찾을 수 없습니다.");
+      if (!before) {
         throw new Error("할일을 찾을 수 없습니다.");
       }
 
-      const before = tasks[index];
-
       // create()와 동일하게 저장 전 문자열 필드를 정리한다
       const patch = { ...data };
+      delete patch.updated_by;
       if (patch.title !== undefined) patch.title = normalizeSpace(patch.title);
       if (patch.assignee !== undefined) patch.assignee = normalizeSpace(patch.assignee);
       if (patch.category !== undefined) {
@@ -264,46 +243,55 @@
         patch.description = patch.description ? String(patch.description) : "";
       }
 
-      const after = { ...before, ...patch };
-
       if (data.status !== undefined && data.status !== before.status) {
         if (data.status === "done") {
-          after.completed_at = now();
+          patch.completed_at = now();
         } else if (before.status === "done") {
-          after.completed_at = null;
+          patch.completed_at = null;
         }
       }
 
-      after.updated_at = now();
+      patch.updated_at = now();
       if (data.updated_by) {
-        after.updated_by = normalizeSpace(data.updated_by);
+        patch.updated_by = normalizeSpace(data.updated_by);
       }
 
-      tasks[index] = after;
-      writeAll(STORAGE_KEYS.tasks, tasks);
+      const { data: after, error } = await db()
+        .from("tasks")
+        .update(patch)
+        .eq("id", id)
+        .select()
+        .single();
+      throwIfError(error, "저장하지 못했습니다. 다시 시도해주세요.");
       return after;
     },
 
     async softDelete(id) {
-      const tasks = readAll(STORAGE_KEYS.tasks);
-      const index = tasks.findIndex((t) => t.id === id);
-      if (index === -1) {
+      const { data, error } = await db()
+        .from("tasks")
+        .update({ is_deleted: true, updated_at: now() })
+        .eq("id", id)
+        .select()
+        .maybeSingle();
+      throwIfError(error, "삭제하지 못했습니다. 다시 시도해주세요.");
+      if (!data) {
         throw new Error("할일을 찾을 수 없습니다.");
       }
-      tasks[index] = { ...tasks[index], is_deleted: true, updated_at: now() };
-      writeAll(STORAGE_KEYS.tasks, tasks);
-      return tasks[index];
+      return data;
     },
 
     async restore(id) {
-      const tasks = readAll(STORAGE_KEYS.tasks);
-      const index = tasks.findIndex((t) => t.id === id);
-      if (index === -1) {
+      const { data, error } = await db()
+        .from("tasks")
+        .update({ is_deleted: false, updated_at: now() })
+        .eq("id", id)
+        .select()
+        .maybeSingle();
+      throwIfError(error, "복원하지 못했습니다. 다시 시도해주세요.");
+      if (!data) {
         throw new Error("할일을 찾을 수 없습니다.");
       }
-      tasks[index] = { ...tasks[index], is_deleted: false, updated_at: now() };
-      writeAll(STORAGE_KEYS.tasks, tasks);
-      return tasks[index];
+      return data;
     },
   };
 
@@ -311,9 +299,13 @@
 
   const Comments = {
     async listByTask(taskId) {
-      return readAll(STORAGE_KEYS.comments)
-        .filter((c) => c.task_id === taskId)
-        .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+      const { data, error } = await db()
+        .from("comments")
+        .select("*")
+        .eq("task_id", taskId)
+        .order("created_at", { ascending: true });
+      throwIfError(error, "댓글을 불러오지 못했습니다.");
+      return data || [];
     },
 
     async create({ taskId, author, content } = {}) {
@@ -331,27 +323,21 @@
         throw new Error("작성자 정보가 없습니다.");
       }
 
-      const comment = {
-        id: uuid(),
-        task_id: taskId,
-        author: normalizeSpace(author),
-        content: cleanContent,
-        created_at: now(),
-      };
-
-      const comments = readAll(STORAGE_KEYS.comments);
-      comments.push(comment);
-      writeAll(STORAGE_KEYS.comments, comments);
-      return comment;
+      const { data, error } = await db()
+        .from("comments")
+        .insert({ task_id: taskId, author: normalizeSpace(author), content: cleanContent })
+        .select()
+        .single();
+      throwIfError(error, "댓글을 등록하지 못했습니다. 다시 시도해주세요.");
+      return data;
     },
 
     async remove(id) {
-      const comments = readAll(STORAGE_KEYS.comments);
-      const target = comments.find((c) => c.id === id);
-      if (!target) {
+      const { data, error } = await db().from("comments").delete().eq("id", id).select();
+      throwIfError(error, "댓글을 삭제하지 못했습니다. 다시 시도해주세요.");
+      if (!data || data.length === 0) {
         throw new Error("댓글을 찾을 수 없습니다.");
       }
-      writeAll(STORAGE_KEYS.comments, comments.filter((c) => c.id !== id));
       return true;
     },
   };
@@ -360,5 +346,4 @@
   window.Members = Members;
   window.Tasks = Tasks;
   window.Comments = Comments;
-  window.DataDebug = DataDebug;
 })();
